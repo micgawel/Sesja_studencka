@@ -345,5 +345,134 @@ a.calendar-day.in-session {
   font-size: 0.8rem;
   color: #64748b;
   background: #ffffff;
-  padding: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  margin-top: 6px;
+}
+
+.exam-card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-icon {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+.btn-icon.delete:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+a.btn-add-exam {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  width: 100%;
+  padding: 11px;
+  background: #164e96;
+  color: #ffffff;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+a.btn-add-exam:hover {
+  background: #0f294a;
+}
+
+.exam-editor-form {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 2px solid #e2e8f0;
+}
+
+.exam-editor-form h4 {
+  margin-bottom: 12px;
+  color: #0f294a;
+}
+
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: #334155;
+}
+
+.form-group input,
+.exam-editor-form textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.form-group input:focus,
+.exam-editor-form textarea:focus {
+  outline: none;
+  border-color: #164e96;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.btn-submit {
+  flex: 1;
+  padding: 11px;
+  background-color: #164e96;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-submit:hover {
+  background-color: #0f294a;
+}
+
+a.btn-cancel {
+  padding: 11px 16px;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+a.btn-cancel:hover {
+  background: #e2e8f0;
+}
+
+@media (max-width: 1024px) {
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
 }

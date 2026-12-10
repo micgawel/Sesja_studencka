@@ -1,6 +1,6 @@
 <?php
 session_start();
-require_once 'config/db.php'; 
+require_once 'db.php';
 
 if (!isset($_SESSION['user_id']) || $_SESSION['rola'] !== 'wykladowca') {
     header("Location: index.php");
@@ -11,17 +11,50 @@ $imie_nazwisko = $_SESSION['imie_nazwisko'] ?? '';
 $komunikat = $_SESSION['komunikat_wykladowcy'] ?? '';
 unset($_SESSION['komunikat_wykladowcy']);
 
-$aktywna_sesja = [
-    'typ' => 'zimowa',
-    'rok_akademicki' => '2025/2026'
-];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zapisz_oceny'])) {
+    $oceny_post = $_POST['ocena'] ?? [];
+    $wybrany_przedmiot_post = $_POST['przedmiot'] ?? '';
+    $wybrana_data_post = $_POST['data_egzaminu'] ?? '';
 
-$egzaminy = [];
+    $stmtUpdate = $pdo->prepare("UPDATE egzaminy SET ocena = ? WHERE id_egzaminu = ?");
+    foreach ($oceny_post as $id_egz => $wartosc_oceny) {
+        $ocena_do_zapisu = ($wartosc_oceny === '') ? null : (float)$wartosc_oceny;
+        $stmtUpdate->execute([$ocena_do_zapisu, (int)$id_egz]);
+    }
 
-$wybrany_egzamin_id = isset($_GET['egzamin_id']) ? (int)$_GET['egzamin_id'] : (!empty($egzaminy) ? (int)$egzaminy[0]['id_egzaminu'] : 0);
+    $_SESSION['komunikat_wykladowcy'] = 'Oceny zostały pomyślnie zapisane w bazie danych!';
+    header("Location: wykladowca.php?przedmiot=" . urlencode($wybrany_przedmiot_post) . "&data=" . urlencode($wybrana_data_post));
+    exit();
+}
 
-$aktywny_egzamin = null;
+$aktywna_sesja = $pdo->query("SELECT * FROM sesje WHERE czy_aktywna = 1 LIMIT 1")->fetch();
+if (!$aktywna_sesja) {
+    $aktywna_sesja = ['typ' => 'zimowa', 'rok_akademicki' => '2025/2026'];
+}
+
+$stmtEgzaminy = $pdo->query("
+    SELECT MIN(id_egzaminu) AS id_egzaminu, przedmiot, data_egzaminu, MIN(godzina_od) AS godzina_od, MAX(godzina_do) AS godzina_do, MAX(notatka) AS notatka, COUNT(*) AS liczba_studentow
+    FROM egzaminy
+    GROUP BY przedmiot, data_egzaminu
+    ORDER BY data_egzaminu ASC, godzina_od ASC
+");
+$egzaminy = $stmtEgzaminy->fetchAll();
+
+$wybrany_przedmiot = $_GET['przedmiot'] ?? ($egzaminy[0]['przedmiot'] ?? '');
+$wybrana_data = $_GET['data'] ?? ($egzaminy[0]['data_egzaminu'] ?? '');
+
 $lista_studentow = [];
+if (!empty($wybrany_przedmiot) && !empty($wybrana_data)) {
+    $stmtStudenci = $pdo->prepare("
+        SELECT e.id_egzaminu, e.data_egzaminu, e.ocena, u.imie_nazwisko, u.nr_indeksu
+        FROM egzaminy e
+        JOIN uzytkownicy u ON e.id_studenta = u.id_uzytkownika
+        WHERE e.przedmiot = ? AND e.data_egzaminu = ?
+        ORDER BY u.imie_nazwisko ASC
+    ");
+    $stmtStudenci->execute([$wybrany_przedmiot, $wybrana_data]);
+    $lista_studentow = $stmtStudenci->fetchAll();
+}
 
 $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
 ?>
@@ -42,7 +75,7 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
         </div>
         <div class="navbar-user">
             <span class="user-badge">👨‍🏫 Wykładowca: <?= htmlspecialchars($imie_nazwisko) ?></span>
-            <a href="index.php" class="btn-logout">Wyloguj</a>
+            <a href="index.php?wyloguj=1" class="btn-logout">Wyloguj</a>
         </div>
     </header>
 
@@ -57,7 +90,7 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
 
         <section class="lecturer-card" style="margin-bottom: 24px;">
             <div class="card-header-row">
-                <h2>Lista Twoich egzaminów w sesji</h2>
+                <h2>Lista zaplanowanych egzaminów w sesji</h2>
                 <span class="session-pill">
                     <?= $aktywna_sesja['typ'] === 'zimowa' ? '❄️ Sesja Zimowa' : '☀️ Sesja Letnia' ?> 
                     <?= htmlspecialchars($aktywna_sesja['rok_akademicki']) ?>
@@ -72,26 +105,28 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
                             <th>Data egzaminu</th>
                             <th>Godzina</th>
                             <th>Sala / Notatka</th>
+                            <th>Zapisani</th>
                             <th style="text-align: right;">Akcja</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($egzaminy)): ?>
                             <tr>
-                                <td colspan="5" style="text-align: center; color: #64748b; padding: 20px;">
-                                    Brak zaplanowanych egzaminów w bazie danych.
+                                <td colspan="6" style="text-align: center; color: #64748b; padding: 20px;">
+                                    Brak zaplanowanych egzaminów w bazie danych (studenci nie dodali jeszcze terminów).
                                 </td>
                             </tr>
                         <?php else: ?>
                             <?php foreach ($egzaminy as $egz): ?>
-                                <?php $czy_aktywny = ((int)$egz['id_egzaminu'] === $wybrany_egzamin_id); ?>
+                                <?php $czy_aktywny = ($egz['przedmiot'] === $wybrany_przedmiot && $egz['data_egzaminu'] === $wybrana_data); ?>
                                 <tr class="<?= $czy_aktywny ? 'row-active' : '' ?>">
                                     <td><strong><?= htmlspecialchars($egz['przedmiot']) ?></strong></td>
                                     <td><?= date('d.m.Y', strtotime($egz['data_egzaminu'])) ?></td>
                                     <td><?= htmlspecialchars(substr($egz['godzina_od'], 0, 5) . ' - ' . substr($egz['godzina_do'], 0, 5)) ?></td>
                                     <td><?= htmlspecialchars($egz['notatka'] ?? '') ?></td>
+                                    <td><?= (int)$egz['liczba_studentow'] ?> os.</td>
                                     <td style="text-align: right;">
-                                        <a href="wykladowca.php?egzamin_id=<?= $egz['id_egzaminu'] ?>" 
+                                        <a href="wykladowca.php?przedmiot=<?= urlencode($egz['przedmiot']) ?>&data=<?= urlencode($egz['data_egzaminu']) ?>" 
                                            class="btn-select-exam <?= $czy_aktywny ? 'active' : '' ?>">
                                             <?= $czy_aktywny ? '✓ Wybrany' : 'Wpisz oceny' ?>
                                         </a>
@@ -107,17 +142,18 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
         <section class="lecturer-card">
             <div class="card-header-row">
                 <h2>
-                    <?php if ($aktywny_egzamin): ?>
-                        Egzamin: <?= htmlspecialchars($aktywny_egzamin['przedmiot']) ?> 
-                        <span class="subtitle-inline">(<?= date('d.m.Y', strtotime($aktywny_egzamin['data_egzaminu'])) ?>)</span>
+                    <?php if (!empty($wybrany_przedmiot) && !empty($wybrana_data)): ?>
+                        Egzamin: <?= htmlspecialchars($wybrany_przedmiot) ?> 
+                        <span class="subtitle-inline">(<?= date('d.m.Y', strtotime($wybrana_data)) ?>)</span>
                     <?php else: ?>
                         Lista studentów do ocenienia
                     <?php endif; ?>
                 </h2>
             </div>
 
-            <form method="POST" action="api/zapisz_oceny.php">
-                <input type="hidden" name="egzamin_id" value="<?= $wybrany_egzamin_id ?>">
+            <form method="POST" action="wykladowca.php">
+                <input type="hidden" name="przedmiot" value="<?= htmlspecialchars($wybrany_przedmiot) ?>">
+                <input type="hidden" name="data_egzaminu" value="<?= htmlspecialchars($wybrana_data) ?>">
 
                 <div class="table-responsive">
                     <table class="data-table">
@@ -145,7 +181,8 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
                                         <td>
                                             <select name="ocena[<?= $st['id_egzaminu'] ?>]" class="grade-select">
                                                 <?php foreach ($dostepne_oceny as $oc): ?>
-                                                    <option value="<?= $oc ?>" <?= ((string)$st['ocena'] === $oc) ? 'selected' : '' ?>>
+                                                    <?php $aktualna = ($st['ocena'] !== null) ? number_format((float)$st['ocena'], 1, '.', '') : ''; ?>
+                                                    <option value="<?= $oc ?>" <?= ($aktualna === $oc) ? 'selected' : '' ?>>
                                                         <?= $oc === '' ? '-- brak --' : $oc ?>
                                                     </option>
                                                 <?php endforeach; ?>

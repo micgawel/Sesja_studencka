@@ -1,12 +1,77 @@
 <?php
-session_set_cookie_params(0);
 session_start();
+require_once 'db.php';
 
-$komunikat_blad = $_SESSION['blad'] ?? '';
-$komunikat_sukces = $_SESSION['sukces'] ?? '';
 
-session_unset();
-session_destroy();
+if (isset($_GET['wyloguj'])) {
+    session_unset();
+    session_destroy();
+    header("Location: index.php");
+    exit();
+}
+
+$tryb = $_GET['tryb'] ?? 'logowanie';
+$rola = $_GET['rola'] ?? ($_POST['rola'] ?? 'student');
+
+$blad = '';
+$sukces = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $akcja = $_POST['akcja'] ?? '';
+
+    if ($akcja === 'rejestracja') {
+        $tryb = 'rejestracja';
+        $imie_nazwisko = trim($_POST['imie_nazwisko'] ?? '');
+        $nr_indeksu = trim($_POST['nr_indeksu'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $haslo = $_POST['haslo'] ?? '';
+        $rola = $_POST['rola'] ?? 'student';
+
+        if (empty($imie_nazwisko) || empty($email) || empty($haslo)) {
+            $blad = 'Wypełnij wszystkie wymagane pola.';
+        } else {
+            $stmt = $pdo->prepare("SELECT id_uzytkownika FROM uzytkownicy WHERE email = ?");
+            $stmt->execute([$email]);
+
+            if ($stmt->fetch()) {
+                $blad = 'Konto z tym adresem e-mail już istnieje.';
+            } else {
+                $zahaszowane_haslo = password_hash($haslo, PASSWORD_DEFAULT);
+                $indeks_do_zapisu = ($rola === 'student' && !empty($nr_indeksu)) ? $nr_indeksu : null;
+
+                $stmt = $pdo->prepare("INSERT INTO uzytkownicy (imie_nazwisko, nr_indeksu, email, haslo, rola) VALUES (?, ?, ?, ?, ?)");
+                $stmt->execute([$imie_nazwisko, $indeks_do_zapisu, $email, $zahaszowane_haslo, $rola]);
+
+                $sukces = 'Rejestracja zakończona sukcesem! Możesz się teraz zalogować.';
+                $tryb = 'logowanie';
+            }
+        }
+    } elseif ($akcja === 'logowanie') {
+        $tryb = 'logowanie';
+        $email = trim($_POST['email'] ?? '');
+        $haslo = $_POST['haslo'] ?? '';
+        $rola = $_POST['rola'] ?? 'student';
+
+        $stmt = $pdo->prepare("SELECT * FROM uzytkownicy WHERE email = ? AND rola = ?");
+        $stmt->execute([$email, $rola]);
+        $uzytkownik = $stmt->fetch();
+
+        if ($uzytkownik && password_verify($haslo, $uzytkownik['haslo'])) {
+            $_SESSION['user_id'] = $uzytkownik['id_uzytkownika'];
+            $_SESSION['imie_nazwisko'] = $uzytkownik['imie_nazwisko'];
+            $_SESSION['rola'] = $uzytkownik['rola'];
+
+            if ($uzytkownik['rola'] === 'student') {
+                header("Location: kalendarz.php");
+            } else {
+                header("Location: wykladowca.php");
+            }
+            exit();
+        } else {
+            $blad = 'Nieprawidłowy e-mail, hasło lub wybrana rola.';
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -15,6 +80,13 @@ session_destroy();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sesja Egzaminacyjna - Logowanie i Rejestracja</title>
     <link rel="stylesheet" href="index.css">
+    <style>
+        a.auth-tab-btn, a.role-btn {
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+    </style>
 </head>
 <body>
 
@@ -25,143 +97,114 @@ session_destroy();
 
     <main class="login-wrapper">
         <section class="hero-section">
-            <h1>Zaplanuj swoją sesję egzaminacyjną w jednym miejscu</h1>
-            <p>Zaloguj się lub utwórz nowe konto, aby zarządzać terminami egzaminów oraz ocenami.</p>
-            
+            <h1>Organizuj egzaminy i wyniki w jednym miejscu</h1>
+            <p>Planuj terminy sesji zimowej i letniej, przeglądaj harmonogram w kalendarzu oraz sprawdzaj oceny wystawione przez wykładowców.</p>
+
             <div class="features-grid">
                 <div class="feature-card">
                     <span class="feature-icon">🗓️</span>
+                    Harmonogram sesji
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">🎓</span>
+                    Wyniki i oceny
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">🔔</span>
                     Terminy egzaminów
-                </div>
-                <div class="feature-card">
-                    <span class="feature-icon">📊</span>
-                    Twoje oceny
-                </div>
-                <div class="feature-card">
-                    <span class="feature-icon">📝</span>
-                    Notatki i sale
                 </div>
             </div>
         </section>
 
         <section class="login-card">
             <div class="auth-tabs">
-                <button type="button" class="auth-tab-btn active" onclick="pokazZakladke('logowanie', this)">Logowanie</button>
-                <button type="button" class="auth-tab-btn" onclick="pokazZakladke('rejestracja', this)">Rejestracja</button>
+                <a href="index.php?tryb=logowanie&rola=<?= htmlspecialchars($rola) ?>" 
+                   class="auth-tab-btn <?= $tryb === 'logowanie' ? 'active' : '' ?>">Logowanie</a>
+                <a href="index.php?tryb=rejestracja&rola=<?= htmlspecialchars($rola) ?>" 
+                   class="auth-tab-btn <?= $tryb === 'rejestracja' ? 'active' : '' ?>">Rejestracja</a>
             </div>
 
-            <?php if (!empty($komunikat_blad)): ?>
-                <div class="alert-box error"><?= htmlspecialchars($komunikat_blad) ?></div>
+            <?php if (!empty($blad)): ?>
+                <div class="alert-box error"><?= htmlspecialchars($blad) ?></div>
             <?php endif; ?>
 
-            <?php if (!empty($komunikat_sukces)): ?>
-                <div class="alert-box success"><?= htmlspecialchars($komunikat_sukces) ?></div>
+            <?php if (!empty($sukces)): ?>
+                <div class="alert-box success"><?= htmlspecialchars($sukces) ?></div>
             <?php endif; ?>
 
-            <form id="formLogowanie" action="api/logowanie.php" method="POST">
+            <?php if ($tryb === 'logowanie'): ?>
                 <h2>Zaloguj się</h2>
-                <p class="login-subtitle">Wybierz rolę i wpisz swoje dane.</p>
+                <p class="login-subtitle">Wybierz rolę i wpisz swoje dane dostępowe</p>
 
-                <input type="hidden" name="rola" id="rolaLogowanie" value="student">
                 <div class="role-switcher">
-                    <button type="button" class="role-btn active" onclick="wybierzRole('rolaLogowanie', 'student', this)">🎓 Student</button>
-                    <button type="button" class="role-btn" onclick="wybierzRole('rolaLogowanie', 'wykladowca', this)">👨‍🏫 Wykładowca</button>
+                    <a href="index.php?tryb=logowanie&rola=student" 
+                       class="role-btn <?= $rola === 'student' ? 'active' : '' ?>">🎓 Student</a>
+                    <a href="index.php?tryb=logowanie&rola=wykladowca" 
+                       class="role-btn <?= $rola === 'wykladowca' ? 'active' : '' ?>">👨‍🏫 Wykładowca</a>
                 </div>
 
-                <div class="form-group">
-                    <label for="loginEmail">Adres e-mail</label>
-                    <input type="email" id="loginEmail" name="email" placeholder="np. jan.kowalski@uczelnia.pl" required>
-                </div>
+                <form method="POST" action="index.php?tryb=logowanie&rola=<?= htmlspecialchars($rola) ?>">
+                    <input type="hidden" name="akcja" value="logowanie">
+                    <input type="hidden" name="rola" value="<?= htmlspecialchars($rola) ?>">
 
-                <div class="form-group">
-                    <label for="loginHaslo">Hasło</label>
-                    <input type="password" id="loginHaslo" name="haslo" placeholder="Wpisz hasło" required>
-                    <button type="button" class="toggle-password" onclick="pokazHaslo('loginHaslo')" title="Pokaż/ukryj hasło">👁️</button>
-                </div>
+                    <div class="form-group">
+                        <label>Adres e-mail</label>
+                        <input type="email" name="email" placeholder="np. jan.kowalski@uczelnia.pl" required>
+                    </div>
 
-                <button type="submit" class="btn-submit">Zaloguj się</button>
-            </form>
+                    <div class="form-group">
+                        <label>Hasło</label>
+                        <input type="password" name="haslo" placeholder="Wpisz hasło" required>
+                    </div>
 
-            <form id="formRejestracja" action="api/rejestracja.php" method="POST" style="display: none;">
-                <h2>Utwórz konto</h2>
-                <p class="login-subtitle">Zarejestruj się jako student lub wykładowca.</p>
+                    <button type="submit" class="btn-submit">Zaloguj się</button>
+                </form>
+            <?php else: ?>
+                <h2>Załóż konto</h2>
+                <p class="login-subtitle">Utwórz nowe konto studenta lub wykładowcy</p>
 
-                <input type="hidden" name="rola" id="rolaRejestracja" value="student">
                 <div class="role-switcher">
-                    <button type="button" class="role-btn active" onclick="wybierzRole('rolaRejestracja', 'student', this)">🎓 Student</button>
-                    <button type="button" class="role-btn" onclick="wybierzRole('rolaRejestracja', 'wykladowca', this)">👨‍🏫 Wykładowca</button>
+                    <a href="index.php?tryb=rejestracja&rola=student" 
+                       class="role-btn <?= $rola === 'student' ? 'active' : '' ?>">🎓 Student</a>
+                    <a href="index.php?tryb=rejestracja&rola=wykladowca" 
+                       class="role-btn <?= $rola === 'wykladowca' ? 'active' : '' ?>">👨‍🏫 Wykładowca</a>
                 </div>
 
-                <div class="form-group">
-                    <label for="regImieNazwisko">Imię i nazwisko</label>
-                    <input type="text" id="regImieNazwisko" name="imie_nazwisko" placeholder="np. Jan Kowalski" required>
-                </div>
+                <form method="POST" action="index.php?tryb=rejestracja&rola=<?= htmlspecialchars($rola) ?>">
+                    <input type="hidden" name="akcja" value="rejestracja">
+                    <input type="hidden" name="rola" value="<?= htmlspecialchars($rola) ?>">
 
-                <div class="form-group" id="poleIndeks">
-                    <label for="regIndeks">Numer indeksu (tylko studenci)</label>
-                    <input type="text" id="regIndeks" name="nr_indeksu" placeholder="np. 124582">
-                </div>
+                    <div class="form-group">
+                        <label>Imię i nazwisko</label>
+                        <input type="text" name="imie_nazwisko" placeholder="np. Jan Kowalski" required>
+                    </div>
 
-                <div class="form-group">
-                    <label for="regEmail">Adres e-mail</label>
-                    <input type="email" id="regEmail" name="email" placeholder="np. jan.kowalski@uczelnia.pl" required>
-                </div>
+                    <?php if ($rola === 'student'): ?>
+                        <div class="form-group">
+                            <label>Numer indeksu</label>
+                            <input type="text" name="nr_indeksu" placeholder="np. 124582" required>
+                        </div>
+                    <?php endif; ?>
 
-                <div class="form-group">
-                    <label for="regHaslo">Hasło</label>
-                    <input type="password" id="regHaslo" name="haslo" placeholder="Minimum 6 znaków" minlength="6" required>
-                    <button type="button" class="toggle-password" onclick="pokazHaslo('regHaslo')" title="Pokaż/ukryj hasło">👁️</button>
-                </div>
+                    <div class="form-group">
+                        <label>Adres e-mail</label>
+                        <input type="email" name="email" placeholder="np. jan.kowalski@uczelnia.pl" required>
+                    </div>
 
-                <button type="submit" class="btn-submit">Zarejestruj się</button>
-            </form>
+                    <div class="form-group">
+                        <label>Hasło</label>
+                        <input type="password" name="haslo" placeholder="Utwórz silne hasło" required>
+                    </div>
+
+                    <button type="submit" class="btn-submit">Zarejestruj się</button>
+                </form>
+            <?php endif; ?>
 
             <div class="card-footer">
-                System obsługi sesji zimowej i letniej
+                System Obsługi Sesji Egzaminacyjnej &copy; 2026
             </div>
         </section>
     </main>
-
-    <script>
-        function pokazZakladke(tryb, przycisk) {
-            document.querySelectorAll('.auth-tab-btn').forEach(btn => btn.classList.remove('active'));
-            przycisk.classList.add('active');
-
-            if (tryb === 'logowanie') {
-                document.getElementById('formLogowanie').style.display = 'block';
-                document.getElementById('formRejestracja').style.display = 'none';
-            } else {
-                document.getElementById('formLogowanie').style.display = 'none';
-                document.getElementById('formRejestracja').style.display = 'block';
-            }
-        }
-
-        function wybierzRole(inputId, rola, przycisk) {
-            document.getElementById(inputId).value = rola;
-            
-            const kontener = przycisk.parentElement;
-            kontener.querySelectorAll('.role-btn').forEach(btn => btn.classList.remove('active'));
-            przycisk.classList.add('active');
-
-            if (inputId === 'rolaRejestracja') {
-                const poleIndeks = document.getElementById('poleIndeks');
-                const inputIndeks = document.getElementById('regIndeks');
-                if (rola === 'student') {
-                    poleIndeks.style.display = 'block';
-                    inputIndeks.required = true;
-                } else {
-                    poleIndeks.style.display = 'none';
-                    inputIndeks.required = false;
-                    inputIndeks.value = '';
-                }
-            }
-        }
-
-        function pokazHaslo(inputId) {
-            const pole = document.getElementById(inputId);
-            pole.type = (pole.type === 'password') ? 'text' : 'password';
-        }
-    </script>
 
 </body>
 </html>
