@@ -14,7 +14,7 @@ $wybrany_dzien = $_GET['dzien'] ?? date('Y-m-d');
 $miesiac = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('n', strtotime($wybrany_dzien));
 $rok = isset($_GET['r']) ? (int)$_GET['r'] : (int)date('Y', strtotime($wybrany_dzien));
 $filtr = $_GET['filtr'] ?? 'wszystkie';
-$akcja = $_GET['akcja'] ?? ''; 
+$akcja = $_GET['akcja'] ?? '';
 $edytuj_id = isset($_GET['edytuj_id']) ? (int)$_GET['edytuj_id'] : 0;
 
 if ($miesiac < 1) { $miesiac = 12; $rok--; }
@@ -31,19 +31,11 @@ if (!$aktywna_sesja) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $post_akcja = $_POST['akcja_form'] ?? '';
 
-    if ($post_akcja === 'przelacz_typ') {
-        $nowy_typ = ($aktywna_sesja['typ'] === 'zimowa') ? 'letnia' : 'zimowa';
-        $stmt = $pdo->prepare("UPDATE sesje SET typ = ? WHERE id_sesji = ?");
-        $stmt->execute([$nowy_typ, $aktywna_sesja['id_sesji']]);
-        header("Location: kalendarz.php?dzien=$wybrany_dzien&m=$miesiac&r=$rok&filtr=$filtr");
-        exit();
-    }
-
     if ($post_akcja === 'zapisz_daty') {
         $data_od = $_POST['data_od'] ?? $aktywna_sesja['data_od'];
         $data_do = $_POST['data_do'] ?? $aktywna_sesja['data_do'];
-        $stmt = $pdo->prepare("UPDATE sesje SET data_od = ?, data_do = ? WHERE id_sesji = ?");
-        $stmt->execute([$data_od, $data_do, $aktywna_sesja['id_sesji']]);
+        $stmt = $pdo->prepare("CALL proc_zapisz_daty_sesji(?, ?, ?)");
+        $stmt->execute([$aktywna_sesja['id_sesji'], $data_od, $data_do]);
         header("Location: kalendarz.php?dzien=$data_od&filtr=$filtr");
         exit();
     }
@@ -58,13 +50,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notatka = trim($_POST['notatka'] ?? '');
 
         if (!empty($przedmiot) && !empty($wykladowca)) {
-            if ($id_egzaminu > 0) {
-                $stmt = $pdo->prepare("UPDATE egzaminy SET przedmiot = ?, godzina_od = ?, godzina_do = ?, wykladowca = ?, notatka = ? WHERE id_egzaminu = ? AND id_studenta = ?");
-                $stmt->execute([$przedmiot, $godzina_od, $godzina_do, $wykladowca, $notatka, $id_egzaminu, $user_id]);
-            } else {
-                $stmt = $pdo->prepare("INSERT INTO egzaminy (id_studenta, przedmiot, data_egzaminu, godzina_od, godzina_do, wykladowca, notatka) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $stmt->execute([$user_id, $przedmiot, $data_egzaminu, $godzina_od, $godzina_do, $wykladowca, $notatka]);
-            }
+            $stmt = $pdo->prepare("CALL proc_zapisz_egzamin(?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$id_egzaminu, $user_id, $przedmiot, $data_egzaminu, $godzina_od, $godzina_do, $wykladowca, $notatka]);
         }
         header("Location: kalendarz.php?dzien=$data_egzaminu&m=$miesiac&r=$rok&filtr=$filtr");
         exit();
@@ -73,13 +60,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($post_akcja === 'usun_egzamin') {
         $id_egzaminu = (int)($_POST['id_egzaminu'] ?? 0);
         if ($id_egzaminu > 0) {
-            $stmt = $pdo->prepare("DELETE FROM egzaminy WHERE id_egzaminu = ? AND id_studenta = ?");
+            $stmt = $pdo->prepare("CALL proc_usun_egzamin(?, ?)");
             $stmt->execute([$id_egzaminu, $user_id]);
         }
         header("Location: kalendarz.php?dzien=$wybrany_dzien&m=$miesiac&r=$rok&filtr=$filtr");
         exit();
     }
 }
+
+$stmtRaport = $pdo->prepare("SELECT * FROM fn_raport_studenta(?)");
+$stmtRaport->execute([$user_id]);
+$raport = $stmtRaport->fetch();
 
 $stmtEgz = $pdo->query("SELECT * FROM egzaminy ORDER BY data_egzaminu ASC, godzina_od ASC");
 $egzaminy = $stmtEgz->fetchAll();
@@ -99,6 +90,30 @@ if ($akcja === 'edytuj' && $edytuj_id > 0) {
     $edytowany_egzamin = $stmtEd->fetch();
 }
 
+$wszystkie_przedmioty = $pdo->query("SELECT * FROM przedmioty ORDER BY nazwa ASC")->fetchAll();
+
+$wybrany_przedmiot_form = $_GET['wybrany_przedmiot'] ?? ($edytowany_egzamin['przedmiot'] ?? ($wszystkie_przedmioty[0]['nazwa'] ?? ''));
+
+$stmtWyk = $pdo->prepare("
+    SELECT w.imie_nazwisko 
+    FROM wykladowcy w
+    JOIN wykladowca_przedmiot wp ON w.id_wykladowcy = wp.id_wykladowcy
+    JOIN przedmioty p ON p.id_przedmiotu = wp.id_przedmiotu
+    WHERE p.nazwa = ?
+    ORDER BY w.imie_nazwisko ASC
+");
+$stmtWyk->execute([$wybrany_przedmiot_form]);
+$dostepni_wykladowcy = $stmtWyk->fetchAll(PDO::FETCH_COLUMN);
+
+$lista_wykladowcow_z_przedmiotami = $pdo->query("
+    SELECT w.imie_nazwisko, STRING_AGG(p.nazwa, ', ' ORDER BY p.nazwa) AS przedmioty
+    FROM wykladowcy w
+    LEFT JOIN wykladowca_przedmiot wp ON w.id_wykladowcy = wp.id_wykladowcy
+    LEFT JOIN przedmioty p ON p.id_przedmiotu = wp.id_przedmiotu
+    GROUP BY w.id_wykladowcy, w.imie_nazwisko
+    ORDER BY w.imie_nazwisko ASC
+")->fetchAll();
+
 $nazwy_miesiecy = [
     1 => 'Styczeń', 2 => 'Luty', 3 => 'Marzec', 4 => 'Kwiecień',
     5 => 'Maj', 6 => 'Czerwiec', 7 => 'Lipiec', 8 => 'Sierpień',
@@ -114,7 +129,7 @@ $liczba_dni_miesiaca = (int)date('t', strtotime("$rok-$miesiac-01"));
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sesja Egzaminacyjna - Kalendarz Studenta</title>
-    <link rel="stylesheet" href="kalendarz.css">
+    <link rel="stylesheet" href="kalendarz.css?v=2">
 </head>
 <body>
 
@@ -134,19 +149,18 @@ $liczba_dni_miesiaca = (int)date('t', strtotime("$rok-$miesiac-01"));
 
         <section class="control-bar">
             <div class="session-config-form">
-                <form method="POST" action="kalendarz.php?dzien=<?= $wybrany_dzien ?>&m=<?= $miesiac ?>&r=<?= $rok ?>&filtr=<?= $filtr ?>" class="control-group">
-                    <label>Aktualna sesja:</label>
-                    <input type="hidden" name="akcja_form" value="przelacz_typ">
+                <div class="control-group">
+                    <label>Aktualna sesja (wykrywana automatycznie):</label>
                     <?php if ($aktywna_sesja['typ'] === 'zimowa'): ?>
-                        <button type="submit" class="btn-session-toggle winter">
-                            ❄️ Sesja Zimowa | <?= htmlspecialchars($aktywna_sesja['rok_akademicki']) ?> ▾
-                        </button>
+                        <div class="btn-session-toggle winter" style="cursor:default;">
+                            ❄️ Sesja Zimowa | <?= htmlspecialchars($aktywna_sesja['rok_akademicki']) ?>
+                        </div>
                     <?php else: ?>
-                        <button type="submit" class="btn-session-toggle summer">
-                            ☀️ Sesja Letnia | <?= htmlspecialchars($aktywna_sesja['rok_akademicki']) ?> ▾
-                        </button>
+                        <div class="btn-session-toggle summer" style="cursor:default;">
+                            ☀️ Sesja Letnia | <?= htmlspecialchars($aktywna_sesja['rok_akademicki']) ?>
+                        </div>
                     <?php endif; ?>
-                </form>
+                </div>
 
                 <form method="POST" action="kalendarz.php?dzien=<?= $wybrany_dzien ?>&m=<?= $miesiac ?>&r=<?= $rok ?>&filtr=<?= $filtr ?>" class="control-group">
                     <label>Okres sesji (Od – Do):</label>
@@ -158,6 +172,15 @@ $liczba_dni_miesiaca = (int)date('t', strtotime("$rok-$miesiac-01"));
                         <button type="submit" class="btn-small-primary">Zapisz</button>
                     </div>
                 </form>
+            </div>
+
+            <div class="control-group">
+                <label>Moje statystyki (z kursora PL/pgSQL):</label>
+                <div style="font-size:0.88rem; background:#f8fafc; padding:8px 12px; border-radius:8px; border:1px solid #cbd5e1;">
+                    Egzaminy: <strong><?= (int)($raport['liczba_egzaminow'] ?? 0) ?></strong> | 
+                    Ocenione: <strong><?= (int)($raport['liczba_ocenionych'] ?? 0) ?></strong> | 
+                    Średnia: <strong><?= $raport['srednia_ocen'] !== null ? number_format((float)$raport['srednia_ocen'], 2) : '-' ?></strong>
+                </div>
             </div>
 
             <div class="control-group">
@@ -267,12 +290,32 @@ $liczba_dni_miesiaca = (int)date('t', strtotime("$rok-$miesiac-01"));
                         <h4><?= $akcja === 'edytuj' ? 'Edytuj termin egzaminu' : 'Dodaj termin egzaminu' ?></h4>
 
                         <input type="hidden" name="akcja_form" value="zapisz_egzamin">
-                        <input type="hidden" name="id_egzaminu" value="<?= $edytowany_egzamin['id_egzaminu'] ?? '' ?>">
+                        <input type="hidden" name="id_egzaminu" value="<?= $edytowany_egzamin['id_egzaminu'] ?? 0 ?>">
                         <input type="hidden" name="data_egzaminu" value="<?= $wybrany_dzien ?>">
 
                         <div class="form-group">
-                            <label>Przedmiot</label>
-                            <input type="text" name="przedmiot" value="<?= htmlspecialchars($edytowany_egzamin['przedmiot'] ?? '') ?>" placeholder="np. Bazy Danych" required>
+                            <label>Przedmiot (wybierz, aby załadować wykładowców):</label>
+                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                                <?php foreach ($wszystkie_przedmioty as $prz): ?>
+                                    <?php $aktywny_prz = ($prz['nazwa'] === $wybrany_przedmiot_form); ?>
+                                    <a href="?dzien=<?= $wybrany_dzien ?>&m=<?= $miesiac ?>&r=<?= $rok ?>&filtr=<?= $filtr ?>&akcja=<?= htmlspecialchars($akcja) ?>&edytuj_id=<?= $edytuj_id ?>&wybrany_przedmiot=<?= urlencode($prz['nazwa']) ?>"
+                                       class="filter-btn <?= $aktywny_prz ? 'active' : '' ?>" style="font-size:0.78rem; padding:5px 10px;">
+                                        <?= htmlspecialchars($prz['nazwa']) ?>
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                            <input type="hidden" name="przedmiot" value="<?= htmlspecialchars($wybrany_przedmiot_form) ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Wykładowca (uczący przedmiotu: <?= htmlspecialchars($wybrany_przedmiot_form) ?>)</label>
+                            <select name="wykladowca" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
+                                <?php foreach ($dostepni_wykladowcy as $wyk): ?>
+                                    <option value="<?= htmlspecialchars($wyk) ?>" <?= (isset($edytowany_egzamin['wykladowca']) && $edytowany_egzamin['wykladowca'] === $wyk) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($wyk) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
 
                         <div class="form-row-2">
@@ -284,11 +327,6 @@ $liczba_dni_miesiaca = (int)date('t', strtotime("$rok-$miesiac-01"));
                                 <label>Godzina do</label>
                                 <input type="time" name="godzina_do" value="<?= isset($edytowany_egzamin['godzina_do']) ? substr($edytowany_egzamin['godzina_do'], 0, 5) : '11:00' ?>" required>
                             </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Wykładowca</label>
-                            <input type="text" name="wykladowca" value="<?= htmlspecialchars($edytowany_egzamin['wykladowca'] ?? '') ?>" placeholder="np. prof. J. Nowak" required>
                         </div>
 
                         <div class="form-group">
@@ -305,6 +343,26 @@ $liczba_dni_miesiaca = (int)date('t', strtotime("$rok-$miesiac-01"));
             </aside>
 
         </div>
+
+        <section class="calendar-card" style="margin-top: 24px;">
+            <h3 style="margin-bottom: 12px; color: #0f294a;">👨‍🏫 Wykładowcy i przypisane przedmioty</h3>
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.92rem;">
+                <thead>
+                    <tr style="text-align: left; border-bottom: 2px solid #e2e8f0; color: #475569;">
+                        <th style="padding: 10px;">Wykładowca</th>
+                        <th style="padding: 10px;">Prowadzone przedmioty</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($lista_wykladowcow_z_przedmiotami as $w): ?>
+                        <tr style="border-bottom: 1px solid #e2e8f0;">
+                            <td style="padding: 10px;"><strong><?= htmlspecialchars($w['imie_nazwisko']) ?></strong></td>
+                            <td style="padding: 10px; color: #334155;"><?= htmlspecialchars($w['przedmioty'] ?: 'Brak przypisanych przedmiotów') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </section>
     </main>
 
 </body>

@@ -16,13 +16,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zapisz_oceny'])) {
     $wybrany_przedmiot_post = $_POST['przedmiot'] ?? '';
     $wybrana_data_post = $_POST['data_egzaminu'] ?? '';
 
-    $stmtUpdate = $pdo->prepare("UPDATE egzaminy SET ocena = ? WHERE id_egzaminu = ?");
+    $stmtUpdate = $pdo->prepare("CALL proc_wystaw_ocene(?, ?)");
     foreach ($oceny_post as $id_egz => $wartosc_oceny) {
         $ocena_do_zapisu = ($wartosc_oceny === '') ? null : (float)$wartosc_oceny;
-        $stmtUpdate->execute([$ocena_do_zapisu, (int)$id_egz]);
+        $stmtUpdate->execute([(int)$id_egz, $ocena_do_zapisu]);
     }
 
-    $_SESSION['komunikat_wykladowcy'] = 'Oceny zostały pomyślnie zapisane w bazie danych!';
+    $_SESSION['komunikat_wykladowcy'] = 'Oceny zostały pomyślnie zapisane w bazie PostgreSQL (i zalogowane przez trigger)!';
     header("Location: wykladowca.php?przedmiot=" . urlencode($wybrany_przedmiot_post) . "&data=" . urlencode($wybrana_data_post));
     exit();
 }

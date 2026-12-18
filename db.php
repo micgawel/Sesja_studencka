@@ -1,12 +1,13 @@
 <?php
 $host = 'localhost';
+$port = '5432';
 $dbname = 'sesja_egzaminacyjna';
-$user = 'root';
-$pass = ''; 
+$user = 'postgres';
+$pass = 'student'; 
 
 try {
     $pdo = new PDO(
-        "mysql:host=$host;dbname=$dbname;charset=utf8mb4",
+        "pgsql:host=$host;port=$port;dbname=$dbname",
         $user,
         $pass,
         [
@@ -15,6 +16,6 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    die("Błąd połączenia z bazą danych: " . $e->getMessage());
+    die("Błąd połączenia z bazą PostgreSQL: " . $e->getMessage());
 }
 ?>

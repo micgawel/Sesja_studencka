@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sesja Egzaminacyjna - Panel Wykładowcy</title>
+    <link rel="stylesheet" href="wykladowca.css">
+    <link rel="stylesheet" href="animacje.css">
+</head>
+<body><div style="background:#fff4cc;padding:8px;text-align:center">Prezentacja · statyczny widok na danych demo</div><script>document.addEventListener("submit",e=>e.preventDefault());document.addEventListener("click",e=>{if(e.target.closest("a"))e.preventDefault()})</script>
+
+    <header class="navbar">
+        <div class="navbar-brand">
+            <span>📅</span>
+            <span>Sesja Egzaminacyjna</span>
+        </div>
+        <div class="navbar-user">
+            <span class="user-badge">👨‍🏫 Wykładowca: Anna Nowak</span>
+            <a href="#" class="btn-logout">Wyloguj</a>
+        </div>
+    </header>
+
+    <main class="dashboard-container">
+        <h1 class="page-title">Zarządzanie egzaminami i ocenianie</h1>
+                <details class="editor" >
+          <summary>Dodaj przedmiot dla grupy</summary>
+          <form method="post" class="fields">
+                    <input type="hidden" name="csrf" value="demo">
+            <label>Przedmiot<input name="nazwa" required></label>
+            <label>Kod<input name="kod" required></label>
+            <label>ECTS<input name="ects" type="number" min="0" max="30" value="5" required></label>
+            <label>Semestr<input name="semestr" type="number" min="1" max="12" value="3" required></label>
+            <label>Grupa<select name="grupa">
+                          <option value="1">INF-2A</option>
+                          <option value="2">INF-2B</option>
+            </select></label>
+            <button name="nowy">Dodaj przedmiot</button>
+          </form>
+        </details>
+                <details class="editor" >
+          <summary>Zaplanuj egzamin lub kolokwium</summary>
+          <form method="post" class="fields">
+                    <input type="hidden" name="csrf" value="demo">
+            <input type="hidden" name="id" value="0">
+            <label>Przedmiot<select name="przedmiot">
+                          <option value="2">Algorytmy · INF-2A</option>
+                          <option value="1">Bazy danych · INF-2A</option>
+            </select></label>
+            <label>Sala<select name="sala">
+                          <option value="1" >A / 201 (30)</option>
+                          <option value="2" >B / 102 (45)</option>
+                          <option value="3" >C / Aula (120)</option>
+            </select></label>
+            <label>Data<input type="date" name="data" value="2026-12-13" required></label>
+            <label>Od<input type="time" name="od" value="09:00" required></label>
+            <label>Do<input type="time" name="do" value="10:30" required></label>
+            <label>Typ<select name="typ">
+              <option >Egzamin</option><option >Kolokwium</option><option >Poprawka</option>            </select></label>
+            <label>Status<select name="status">
+              <option value="planowany" >Planowany</option><option value="zakonczony" >Zakończony</option><option value="odwolany" >Odwołany</option>            </select></label>
+            <button>Zapisz termin</button>
+          </form>
+                  </details>
+        
+        
+        <section class="lecturer-card" style="margin-bottom: 24px;">
+            <div class="card-header-row">
+                <h2>Moje terminy</h2>
+                <span class="session-pill">Terminy: 2</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Przedmiot</th>
+                            <th>Data egzaminu</th>
+                            <th>Godzina</th>
+                            <th>Typ, sala i status</th>
+                            <th>Zapisani</th>
+                            <th style="text-align: right;">Akcja</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                                                                                                                    <tr class="row-active">
+                                    <td><strong>Bazy danych · INF-2A</strong></td>
+                                    <td>13.12.2026</td>
+                                    <td>09:00 - 10:30</td>
+                                    <td>Kolokwium · A / 201 · zakonczony</td>
+                                    <td>2 os.</td>
+                                    <td style="text-align: right;">
+                                        <a class="edit-link" href="?edycja=1&id=1">Edytuj</a>
+                                        <a href="#" 
+                                           class="btn-select-exam active">
+                                            ✓ Wybrany                                        </a>
+                                    </td>
+                                </tr>
+                                                                                            <tr class="">
+                                    <td><strong>Algorytmy · INF-2A</strong></td>
+                                    <td>16.12.2026</td>
+                                    <td>11:00 - 12:30</td>
+                                    <td>Egzamin · B / 102 · planowany</td>
+                                    <td>2 os.</td>
+                                    <td style="text-align: right;">
+                                        <a class="edit-link" href="?edycja=2&id=2">Edytuj</a>
+                                        <a href="#" 
+                                           class="btn-select-exam ">
+                                            Wpisz oceny                                        </a>
+                                    </td>
+                                </tr>
+                                                                        </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="lecturer-card">
+            <div class="card-header-row">
+                <h2>
+                                            Egzamin: Bazy danych · INF-2A 
+                        <span class="subtitle-inline">(13.12.2026)</span>
+                                    </h2>
+            </div>
+
+            <form method="POST" action="wykladowca.php">
+                    <input type="hidden" name="csrf" value="demo">
+                <input type="hidden" name="id" value="1">
+
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Nr indeksu</th>
+                                <th>Termin</th>
+                                <th>Punkty / 100</th><th>Ocena</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                                                                                                <tr>
+                                        <td><strong>Jan Kowalski</strong></td>
+                                        <td>120001</td>
+                                        <td>13.12.2026</td>
+                                        <td>
+                                            <input type="number" min="0" max="100" step="0.01" class="grade-select" name="punkty[1]" value="87"></td>
+                                        <td><select name="ocena[1]" class="grade-select">
+                                                                                                                                                        <option value="" >
+                                                        -- brak --                                                    </option>
+                                                                                                                                                        <option value="2.0" >
+                                                        2.0                                                    </option>
+                                                                                                                                                        <option value="3.0" >
+                                                        3.0                                                    </option>
+                                                                                                                                                        <option value="3.5" >
+                                                        3.5                                                    </option>
+                                                                                                                                                        <option value="4.0" >
+                                                        4.0                                                    </option>
+                                                                                                                                                        <option value="4.5" selected>
+                                                        4.5                                                    </option>
+                                                                                                                                                        <option value="5.0" >
+                                                        5.0                                                    </option>
+                                                                                            </select>
+                                        </td>
+                                    </tr>
+                                                                    <tr>
+                                        <td><strong>Ewa Lis</strong></td>
+                                        <td>120002</td>
+                                        <td>13.12.2026</td>
+                                        <td>
+                                            <input type="number" min="0" max="100" step="0.01" class="grade-select" name="punkty[2]" value="55"></td>
+                                        <td><select name="ocena[2]" class="grade-select">
+                                                                                                                                                        <option value="" >
+                                                        -- brak --                                                    </option>
+                                                                                                                                                        <option value="2.0" >
+                                                        2.0                                                    </option>
+                                                                                                                                                        <option value="3.0" selected>
+                                                        3.0                                                    </option>
+                                                                                                                                                        <option value="3.5" >
+                                                        3.5                                                    </option>
+                                                                                                                                                        <option value="4.0" >
+                                                        4.0                                                    </option>
+                                                                                                                                                        <option value="4.5" >
+                                                        4.5                                                    </option>
+                                                                                                                                                        <option value="5.0" >
+                                                        5.0                                                    </option>
+                                                                                            </select>
+                                        </td>
+                                    </tr>
+                                                                                    </tbody>
+                    </table>
+                </div>
+
+                                    <div class="form-footer-actions">
+                        <button type="submit" name="zapisz_oceny" class="btn-submit" style="padding: 12px 24px;">
+                            💾 Zatwierdź i zapisz oceny
+                        </button>
+                    </div>
+                            </form>
+        </section>
+
+    </main>
+
+</body>
+</html>
+
