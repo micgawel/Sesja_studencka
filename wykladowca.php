@@ -11,6 +11,35 @@ $imie_nazwisko = $_SESSION['imie_nazwisko'] ?? '';
 $komunikat = $_SESSION['komunikat_wykladowcy'] ?? '';
 unset($_SESSION['komunikat_wykladowcy']);
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dodaj_przedmiot'])) {
+    $nowy_przedmiot = trim($_POST['nowy_przedmiot'] ?? '');
+    $wybrany_z_listy = trim($_POST['istniejacy_przedmiot'] ?? '');
+
+    $przedmiot_do_zapisu = ($nowy_przedmiot !== '') ? $nowy_przedmiot : $wybrany_z_listy;
+
+    if ($przedmiot_do_zapisu !== '') {
+        $stmtPrz = $pdo->prepare("CALL proc_przypisz_przedmiot_wykladowcy(?, ?)");
+        $stmtPrz->execute([$imie_nazwisko, $przedmiot_do_zapisu]);
+        $_SESSION['komunikat_wykladowcy'] = "Przypisano przedmiot: \"$przedmiot_do_zapisu\".";
+    } else {
+        $_SESSION['komunikat_wykladowcy'] = "Wybierz przedmiot z listy lub wpisz nazwę nowego przedmiotu.";
+    }
+
+    header("Location: wykladowca.php");
+    exit();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['usun_przedmiot'])) {
+    $id_przedmiotu = (int)($_POST['id_przedmiotu'] ?? 0);
+    if ($id_przedmiotu > 0) {
+        $stmtUsun = $pdo->prepare("CALL proc_usun_przedmiot_wykladowcy(?, ?)");
+        $stmtUsun->execute([$imie_nazwisko, $id_przedmiotu]);
+        $_SESSION['komunikat_wykladowcy'] = "Usunięto przedmiot z Twojej listy.";
+    }
+    header("Location: wykladowca.php");
+    exit();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zapisz_oceny'])) {
     $oceny_post = $_POST['ocena'] ?? [];
     $wybrany_przedmiot_post = $_POST['przedmiot'] ?? '';
@@ -31,6 +60,19 @@ $aktywna_sesja = $pdo->query("SELECT * FROM sesje WHERE czy_aktywna = 1 LIMIT 1"
 if (!$aktywna_sesja) {
     $aktywna_sesja = ['typ' => 'zimowa', 'rok_akademicki' => '2025/2026'];
 }
+
+$wszystkie_przedmioty = $pdo->query("SELECT id_przedmiotu, nazwa FROM przedmioty ORDER BY nazwa ASC")->fetchAll();
+
+$stmtMoje = $pdo->prepare("
+    SELECT p.id_przedmiotu, p.nazwa
+    FROM przedmioty p
+    JOIN wykladowca_przedmiot wp ON p.id_przedmiotu = wp.id_przedmiotu
+    JOIN wykladowcy w ON w.id_wykladowcy = wp.id_wykladowcy
+    WHERE w.imie_nazwisko = ?
+    ORDER BY p.nazwa ASC
+");
+$stmtMoje->execute([$imie_nazwisko]);
+$moje_przedmioty = $stmtMoje->fetchAll();
 
 $stmtEgzaminy = $pdo->query("
     SELECT MIN(id_egzaminu) AS id_egzaminu, przedmiot, data_egzaminu, MIN(godzina_od) AS godzina_od, MAX(godzina_do) AS godzina_do, MAX(notatka) AS notatka, COUNT(*) AS liczba_studentow
@@ -64,7 +106,7 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sesja Egzaminacyjna - Panel Wykładowcy</title>
-    <link rel="stylesheet" href="wykladowca.css">
+    <link rel="stylesheet" href="wykladowca.css?v=2">
 </head>
 <body>
 
@@ -87,6 +129,49 @@ $dostepne_oceny = ['', '2.0', '3.0', '3.5', '4.0', '4.5', '5.0'];
                 <?= htmlspecialchars($komunikat) ?>
             </div>
         <?php endif; ?>
+
+        <section class="lecturer-card" style="margin-bottom: 24px;">
+            <div class="card-header-row">
+                <h2>📚 Moje przedmioty (czego uczę)</h2>
+            </div>
+
+            <div style="margin-bottom: 16px;">
+                <?php if (empty($moje_przedmioty)): ?>
+                    <p style="color: #64748b; font-size: 0.92rem;">Nie przypisałeś jeszcze żadnego przedmiotu. Wybierz z listy lub wpisz nazwę poniżej.</p>
+                <?php else: ?>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                        <?php foreach ($moje_przedmioty as $mp): ?>
+                            <form method="POST" action="wykladowca.php" style="display: inline-flex; align-items: center; gap: 6px; background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; padding: 6px 12px; border-radius: 999px; font-size: 0.88rem; font-weight: 600;">
+                                <span><?= htmlspecialchars($mp['nazwa']) ?></span>
+                                <input type="hidden" name="id_przedmiotu" value="<?= (int)$mp['id_przedmiotu'] ?>">
+                                <button type="submit" name="usun_przedmiot" title="Usuń przedmiot" style="background: none; border: none; color: #dc2626; cursor: pointer; font-weight: bold; font-size: 0.95rem; padding: 0 2px;">×</button>
+                            </form>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <form method="POST" action="wykladowca.php" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;">
+                <div style="flex: 1; min-width: 220px;">
+                    <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 4px;">Wybierz istniejący przedmiot:</label>
+                    <select name="istniejacy_przedmiot" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;">
+                        <option value="">-- wybierz z listy --</option>
+                        <?php foreach ($wszystkie_przedmioty as $prz): ?>
+                            <option value="<?= htmlspecialchars($prz['nazwa']) ?>"><?= htmlspecialchars($prz['nazwa']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div style="flex: 1; min-width: 220px;">
+                    <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 4px;">...lub wpisz nowy przedmiot:</label>
+                    <input type="text" name="nowy_przedmiot" placeholder="np. Matematyka Dyskretna" style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                </div>
+
+                <button type="submit" name="dodaj_przedmiot" class="btn-submit" style="width: auto; margin-top: 0; padding: 10px 20px;">
+                    + Dodaj przedmiot
+                </button>
+            </form>
+        </section>
 
         <section class="lecturer-card" style="margin-bottom: 24px;">
             <div class="card-header-row">

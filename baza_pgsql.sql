@@ -15,7 +15,62 @@ CREATE SEQUENCE seq_wykladowcy START 1;
 CREATE SEQUENCE seq_logi START 1;
 
 CREATE TABLE uzytkownicy (
-    id_uzytkownika INT PRIMARY KEY DEFAULT nextval('seq_uzytkownicy'),
+    id_uzytkownika INT PRIMARY KE
+CREATE OR REPLACE PROCEDURE proc_przypisz_przedmiot_wykladowcy(
+    p_imie_nazwisko VARCHAR,
+    p_nazwa_przedmiotu VARCHAR
+) AS $$
+DECLARE
+    v_id_wykladowcy INT;
+    v_id_przedmiotu INT;
+    v_nazwa_clean VARCHAR;
+BEGIN
+    v_nazwa_clean := TRIM(p_nazwa_przedmiotu);
+
+    SELECT id_wykladowcy INTO v_id_wykladowcy
+    FROM wykladowcy
+    WHERE imie_nazwisko = p_imie_nazwisko;
+
+    IF v_id_wykladowcy IS NULL THEN
+        INSERT INTO wykladowcy (imie_nazwisko)
+        VALUES (p_imie_nazwisko)
+        RETURNING id_wykladowcy INTO v_id_wykladowcy;
+    END IF;
+
+    SELECT id_przedmiotu INTO v_id_przedmiotu
+    FROM przedmioty
+    WHERE LOWER(nazwa) = LOWER(v_nazwa_clean);
+
+    IF v_id_przedmiotu IS NULL THEN
+        INSERT INTO przedmioty (nazwa)
+        VALUES (v_nazwa_clean)
+        RETURNING id_przedmiotu INTO v_id_przedmiotu;
+    END IF;
+
+    INSERT INTO wykladowca_przedmiot (id_wykladowcy, id_przedmiotu)
+    VALUES (v_id_wykladowcy, v_id_przedmiotu)
+    ON CONFLICT (id_wykladowcy, id_przedmiotu) DO NOTHING;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE PROCEDURE proc_usun_przedmiot_wykladowcy(
+    p_imie_nazwisko VARCHAR,
+    p_id_przedmiotu INT
+) AS $$
+DECLARE
+    v_id_wykladowcy INT;
+BEGIN
+    SELECT id_wykladowcy INTO v_id_wykladowcy
+    FROM wykladowcy
+    WHERE imie_nazwisko = p_imie_nazwisko;
+
+    IF v_id_wykladowcy IS NOT NULL THEN
+        DELETE FROM wykladowca_przedmiot
+        WHERE id_wykladowcy = v_id_wykladowcy
+          AND id_przedmiotu = p_id_przedmiotu;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;Y DEFAULT nextval('seq_uzytkownicy'),
     imie_nazwisko VARCHAR(100) NOT NULL,
     nr_indeksu VARCHAR(20) NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
